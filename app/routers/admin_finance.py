@@ -15,7 +15,7 @@ from app.utils.time import utc_now
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
 PAYMENT_STATUSES = ("pending", "success", "failed")
-REPLACE_NOT_NULL = ("title", "price_kobo", "points_award", "device_count", "is_active")
+REPLACE_NOT_NULL = ("title", "duration_hours", "price_kobo", "points_award", "device_count", "is_active")
 
 
 @router.get("/payments", response_model=list[PaymentOut])
@@ -129,7 +129,10 @@ def update_plan(
     changes = []
     for field in body.model_fields_set:
         value = getattr(body, field)
-        if field == "price_kobo":
+        if field == "duration_hours":
+            changes.append(f"duration {plan.duration_hours}h -> {value}h")
+            plan.duration_hours = value
+        elif field == "price_kobo":
             changes.append(f"price {plan.price_kobo // 100} -> {value // 100}")
             plan.price_kobo = value
         elif field == "title":

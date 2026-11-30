@@ -148,6 +148,7 @@ class PlanPatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     title: str | None = Field(default=None, min_length=2, max_length=100)
+    duration_hours: int | None = Field(default=None, ge=1, le=8760)  # up to one year
     price_kobo: int | None = Field(default=None, ge=0, le=10_000_000_000)  # up to ₦100M
     speed_limit_mbps: int | None = Field(default=None, ge=1, le=10_000)
     points_award: int | None = Field(default=None, ge=0, le=1_000_000)

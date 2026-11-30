@@ -395,6 +395,16 @@ def test_plan_with_purchase_history_cannot_be_deleted(admin):
     assert "plan_1day" in [p["id"] for p in admin.get("/api/admin/plans").json()]
 
 
+def test_admin_changes_a_plan_duration(admin):
+    resp = admin.patch("/api/admin/plans/plan_1day", json={"duration_hours": 48})
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["duration_hours"] == 48
+    db = SessionLocal()
+    assert db.get(Plan, "plan_1day").duration_hours == 48
+    db.close()
+    assert admin.patch("/api/admin/plans/plan_1day", json={"duration_hours": None}).status_code == 422
+
+
 def test_deleting_an_unknown_plan_returns_404(admin):
     assert admin.delete("/api/admin/plans/plan_nope").status_code == 404
 
