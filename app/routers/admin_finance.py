@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.dependencies import require_admin
-from app.models import Ledger, Plan, User, UserDevice
+from app.models import AccountPlanCredit, Ledger, Plan, User, UserDevice
 from app.radius_database import get_radius_db
 from app.schemas.admin_tools import PaymentOut, PlanAdminOut, PlanCreate, PlanPatch, ReportOut
 from app.services.admin_log import record_admin_action
@@ -154,6 +154,32 @@ def update_plan(
         record_admin_action(db, admin, "update_plan", None, f"{plan.id}: " + ", ".join(changes), utc_now())
     db.commit()
     return _plan_out(plan)
+
+
+@router.delete("/plans/{plan_id}", status_code=204)
+def delete_plan(
+    plan_id: str,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> Response:
+    """Delete a plan that nobody has bought. A plan with purchase history is only taken off sale."""
+    plan = db.get(Plan, plan_id)
+    if plan is None:
+        raise HTTPException(status_code=404, detail="Plan not found.")
+    has_payments = db.scalar(select(func.count()).select_from(Ledger).where(Ledger.plan_id == plan_id)) or 0
+    has_credits = db.scalar(
+        select(func.count()).select_from(AccountPlanCredit).where(AccountPlanCredit.plan_id == plan_id)
+    ) or 0
+    if has_payments or has_credits:
+        raise HTTPException(
+            status_code=409,
+            detail="This plan has been bought before, so it cannot be deleted. Switch it off sale instead.",
+        )
+    title = plan.title
+    db.delete(plan)
+    record_admin_action(db, admin, "delete_plan", None, f"{plan_id}: {title}", utc_now())
+    db.commit()
+    return Response(status_code=204)
 
 
 @router.get("/reports/summary", response_model=ReportOut)

@@ -372,6 +372,33 @@ def test_switching_a_plan_off_hides_it_from_the_storefront(admin):
     assert "plan_1day" not in [p["id"] for p in public]
 
 
+def test_admin_deletes_a_plan_nobody_has_bought(admin):
+    db = SessionLocal()
+    db.add(Plan(id="plan_spare", title="Spare", duration_hours=24, price_kobo=40000,
+                speed_limit_mbps=None, is_active=False))
+    db.commit()
+    db.close()
+    assert admin.delete("/api/admin/plans/plan_spare").status_code == 204
+    assert "plan_spare" not in [p["id"] for p in admin.get("/api/admin/plans").json()]
+
+
+def test_plan_with_purchase_history_cannot_be_deleted(admin):
+    db = SessionLocal()
+    db.add(Ledger(user_id=db.scalar(select(User.id).where(User.email == ADMIN)),
+                  reference="ref_old_plan", plan_id="plan_1day", amount_kobo=30000,
+                  status="success", created_at=utc_now()))
+    db.commit()
+    db.close()
+    resp = admin.delete("/api/admin/plans/plan_1day")
+    assert resp.status_code == 409
+    assert "Switch it off sale" in resp.json()["detail"]
+    assert "plan_1day" in [p["id"] for p in admin.get("/api/admin/plans").json()]
+
+
+def test_deleting_an_unknown_plan_returns_404(admin):
+    assert admin.delete("/api/admin/plans/plan_nope").status_code == 404
+
+
 # ---------- announcements and audit ----------
 
 
