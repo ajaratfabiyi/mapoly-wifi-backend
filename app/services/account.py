@@ -11,8 +11,8 @@ from datetime import datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Ledger, Plan, User, UserDevice
-from app.schemas.me import DeviceOut, MeResponse
+from app.models import AccountPlanCredit, Ledger, Plan, User, UserDevice
+from app.schemas.me import DeviceOut, MeResponse, PlanCreditOut
 
 ACTIVE_WINDOW = timedelta(minutes=15)
 IDLE_WINDOW = timedelta(hours=24)
@@ -77,6 +77,24 @@ def build_me(db: Session, user: User, now: datetime) -> MeResponse:
     top = latest_device(devices) if user.access_type == "paid" else None
     top_plan = device_plan(db, top) if top is not None else None
     expires = top.access_expires_at if top is not None else None
+    credits = []
+    for credit in db.scalars(
+        select(AccountPlanCredit)
+        .where(
+            AccountPlanCredit.user_id == user.id,
+            AccountPlanCredit.slots_left > 0,
+            AccountPlanCredit.expires_at > now,
+        )
+        .order_by(AccountPlanCredit.expires_at, AccountPlanCredit.id)
+    ).all():
+        plan = db.get(Plan, credit.plan_id)
+        credits.append(PlanCreditOut(
+            id=credit.id,
+            plan_id=str(credit.plan_id),
+            plan_title=plan.title if plan else None,
+            slots_left=credit.slots_left,
+            expires_at=credit.expires_at,
+        ))
     return MeResponse(
         email=user.email,
         user_type=user.user_type,
@@ -94,4 +112,6 @@ def build_me(db: Session, user: User, now: datetime) -> MeResponse:
         must_change_password=bool(user.must_change_password),
         gated_until=user.gated_until,
         devices=[device_out(d, user, device_plan(db, d), now) for d in devices],
+        plan_credits=credits,
+        open_slots=sum(c.slots_left for c in credits),
     )

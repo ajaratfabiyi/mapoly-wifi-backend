@@ -16,6 +16,16 @@ class DeviceOut(BaseModel):
     priority: int | None = None
 
 
+class PlanCreditOut(BaseModel):
+    """Plan slots bought on the account that no device has taken yet."""
+
+    id: int
+    plan_id: str
+    plan_title: str | None
+    slots_left: int
+    expires_at: UtcDatetime
+
+
 class MeResponse(BaseModel):
     email: str
     user_type: str
@@ -33,6 +43,9 @@ class MeResponse(BaseModel):
     must_change_password: bool
     gated_until: UtcDatetime = None  # gated accounts only; null means no end date
     devices: list[DeviceOut]
+    # Open plan slots: credits with slots left that have not ended, soonest expiry first.
+    plan_credits: list[PlanCreditOut] = []
+    open_slots: int = 0  # total of slots_left across plan_credits
 
 
 class PasswordChange(BaseModel):
