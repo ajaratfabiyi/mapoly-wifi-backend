@@ -157,7 +157,9 @@ def test_active_plan_is_left_alone():
     radius_db.close()
 
 
-def test_login_token_carries_its_own_expiry():
+def test_login_token_has_no_radius_expiry():
+    # A token Expiration would be sent to the router as Session-Timeout and cut the
+    # session after the 60-second token TTL.
     make_user(hours_from_now=5)
 
     body = login()
@@ -171,7 +173,4 @@ def test_login_token_carries_its_own_expiry():
             ),
             {"u": device_username(EMAIL, MAC)},
         ).scalar()
-    assert value is not None
-    expires = datetime.strptime(value, "%b %d %Y %H:%M:%S")
-    target = utc_now() + timedelta(seconds=get_settings().LOGIN_TOKEN_TTL_SECONDS)
-    assert abs((expires - target).total_seconds()) < 120
+    assert value is None

@@ -80,20 +80,10 @@ def issue_token(
         ),
         {"u": username, "v": token},
     )
-    # FreeRADIUS refuses the token itself after its TTL, so an unused token cannot stay
-    # valid until a cleanup job runs. Needs the 'expiration' module in authorize, and the
-    # AAA VM's clock set to UTC (see radius/README.md).
-    radius_db.execute(
-        text("DELETE FROM radcheck WHERE username = :u AND attribute = 'Expiration'"),
-        {"u": username},
-    )
-    radius_db.execute(
-        text(
-            "INSERT INTO radcheck (username, attribute, op, value) "
-            "VALUES (:u, 'Expiration', ':=', :v)"
-        ),
-        {"u": username, "v": radius_expiration(now + timedelta(seconds=ttl_seconds))},
-    )
+    # No RADIUS Expiration on the token. FreeRADIUS turns an Expiration row into a
+    # Session-Timeout, so a 60-second value cut every session after about a minute.
+    # The token is still single-use (post-auth deletes it on the first Access-Accept),
+    # and unused rows are removed by the cleanup job.
     # The token only works from the device it was issued to.
     radius_db.execute(
         text(
