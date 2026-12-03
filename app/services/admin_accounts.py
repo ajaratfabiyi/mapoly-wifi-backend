@@ -25,6 +25,8 @@ from app.services.payments import cache_charge_status, grant_mac_for_charge
 from app.services.radius import close_device_sessions, device_username, remove_device_access, remove_user_access
 
 MAX_BULK_ROWS = 500
+# A gated account may bind one device. An admin can still raise it on the account.
+GATED_MAX_DEVICES = 1
 CSV_REQUIRED = ("email", "full_name", "temporary_password")
 
 
@@ -62,6 +64,7 @@ def create_gated_account(db: Session, admin: User, data: dict, now: datetime) ->
         is_active=True,
         must_change_password=True,
         gated_until=end_from(data, now),
+        max_devices=GATED_MAX_DEVICES,
     )
     db.add(user)
     db.flush()

@@ -107,6 +107,7 @@ def test_admin_creates_gated_user_with_temporary_password(admin_client):
     assert user.must_change_password is True
     assert user.matric_no == "2025/001"
     assert user.full_name == "Test Person"
+    assert user.max_devices == 1
     # Only the hash is stored, never the password itself.
     assert user.password_hash != TEMP_PASSWORD
     assert verify_password(user.password_hash, TEMP_PASSWORD)
