@@ -9,7 +9,7 @@ from app.database import get_db
 from app.models import BlockedMac, User
 from app.radius_database import get_radius_db
 from app.redis_client import get_redis
-from app.schemas.login import LoginRequest, LoginResponse
+from app.schemas.login import DeviceLoginResponse, LoginRequest, LoginResponse
 from app.security.passwords import verify_password
 from app.security.sessions import set_session_cookie
 from app.services import access, rate_limit
@@ -171,4 +171,33 @@ def login(
         expires_in=expires_in if token else 0,
         has_active_plan=has_plan,
         access_expires_at=expires_at,
+    )
+
+
+@router.post("/login/device", response_model=DeviceLoginResponse)
+def login_device(
+    body: LoginRequest,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+    radius_db: Session = Depends(get_radius_db),
+    r: redis.Redis = Depends(get_redis),
+) -> DeviceLoginResponse:
+    """Same checks as /api/login (password, device binding, expiry, MAC grant).
+
+    Returns only the MAC and the access flag. The router accepts the device by MAC,
+    so the captive page does not need a token.
+    """
+    result = login(
+        body=body,
+        request=request,
+        response=response,
+        db=db,
+        radius_db=radius_db,
+        r=r,
+    )
+    return DeviceLoginResponse(
+        mac=normalise_mac(body.mac),
+        has_active_plan=result.has_active_plan,
+        access_expires_at=result.access_expires_at,
     )
