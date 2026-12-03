@@ -19,3 +19,11 @@ class LoginResponse(BaseModel):
     expires_in: int
     has_active_plan: bool
     access_expires_at: UtcDatetime = None
+
+
+class DeviceLoginResponse(BaseModel):
+    """Result of /api/login/device: the device's MAC and whether it may connect by MAC."""
+
+    mac: str
+    has_active_plan: bool
+    access_expires_at: UtcDatetime = None

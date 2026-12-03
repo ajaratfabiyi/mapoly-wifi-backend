@@ -169,3 +169,42 @@ def test_sixth_failed_attempt_is_rate_limited(client):  # test 15
         assert client.post("/api/login", json=login_body(password="wrong-pass")).status_code == 401
     resp = client.post("/api/login", json=login_body(password="wrong-pass"))
     assert resp.status_code == 429
+
+
+def test_device_login_returns_only_the_mac(client):
+    # /api/login/device uses the same checks but returns no token and no username:
+    # just the MAC (colon format, as the router sends it) and the access flag.
+    make_user(paid_hours=48)
+    resp = client.post("/api/login/device", json=login_body())
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body == {
+        "mac": "A4:C3:F0:88:91:2E",
+        "has_active_plan": True,
+        "access_expires_at": body["access_expires_at"],
+    }
+    assert body["access_expires_at"].endswith("Z")
+
+    # The MAC grant is written, keyed by the MAC, so the router can accept the device.
+    assert radius_count(
+        "SELECT COUNT(*) FROM radcheck WHERE username = :u AND attribute = 'Auth-Type'",
+        {"u": "A4:C3:F0:88:91:2E"},
+    ) == 1
+
+
+def test_device_login_wrong_password_returns_401(client):
+    make_user(paid_hours=48)
+    resp = client.post("/api/login/device", json=login_body(password="wrongpass"))
+    assert resp.status_code == 401
+    assert resp.json()["detail"] == INVALID
+
+
+def test_device_login_no_plan_has_no_grant(client):
+    make_user(paid_hours=None)
+    resp = client.post("/api/login/device", json=login_body())
+    assert resp.status_code == 200
+    assert resp.json()["has_active_plan"] is False
+    assert radius_count(
+        "SELECT COUNT(*) FROM radcheck WHERE username = :u",
+        {"u": "A4:C3:F0:88:91:2E"},
+    ) == 0
