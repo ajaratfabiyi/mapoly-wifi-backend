@@ -26,6 +26,11 @@ from app.routers.webhook import router as webhook_router
 
 settings = get_settings()
 
+def parse_origins(value: str) -> list[str]:
+    """FRONTEND_ORIGIN may list several origins, separated by commas."""
+    return [o.strip() for o in value.split(",") if o.strip()]
+
+
 app = FastAPI(title="MAPOLY WiFi Portal API", version="0.1.0")
 
 
@@ -46,7 +51,7 @@ async def validation_error_handler(request: Request, exc: RequestValidationError
 # Only the portal's own origin may call the API from a browser (Section 8).
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[settings.FRONTEND_ORIGIN],
+    allow_origins=parse_origins(settings.FRONTEND_ORIGIN),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
