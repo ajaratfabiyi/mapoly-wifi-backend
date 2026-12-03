@@ -8,7 +8,8 @@ class LoginRequest(BaseModel):
 
     email: EmailStr
     password: str = Field(min_length=6, max_length=256)
-    mac: str = Field(max_length=32)
+    # Optional: a sign-in on the website (not through the router) has no device to bind.
+    mac: str | None = Field(default=None, max_length=32)
     ip: str | None = Field(default=None, max_length=45)
     deviceName: str | None = Field(default=None, max_length=100)
 
