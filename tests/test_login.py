@@ -208,3 +208,17 @@ def test_device_login_no_plan_has_no_grant(client):
         "SELECT COUNT(*) FROM radcheck WHERE username = :u",
         {"u": "A4:C3:F0:88:91:2E"},
     ) == 0
+
+
+
+def test_parse_origins_splits_comma_list():
+    from app.main import parse_origins
+
+    assert parse_origins(
+        "https://eduwifi.name.ng,http://login.mapoly.local, http://login.mapoly.internal"
+    ) == [
+        "https://eduwifi.name.ng",
+        "http://login.mapoly.local",
+        "http://login.mapoly.internal",
+    ]
+    assert parse_origins("") == []
