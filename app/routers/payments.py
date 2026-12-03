@@ -11,6 +11,7 @@ from app.radius_database import get_radius_db
 from app.models import Ledger, Plan, User, UserDevice
 from app.redis_client import get_redis
 from app.schemas.payments import InitializeRequest, InitializeResponse, VerifyResponse
+from app.services.access import is_gated
 from app.services.payments import (
     AMOUNT_MISMATCH,
     apply_successful_charge,
@@ -36,10 +37,14 @@ def initialize_payment(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> InitializeResponse:
-    if user.user_type == "gated" or user.access_type == "free":
-        raise HTTPException(status_code=403, detail="Gated accounts do not buy plans.")
+    if user.is_admin:
+        raise HTTPException(status_code=403, detail="Admin accounts do not buy plans.")
 
-    if body.device_id is None:
+    gated = is_gated(user)
+    if gated and body.device_id is not None:
+        # A gated account's plan is for a new device, bound at that device's first login.
+        raise HTTPException(status_code=403, detail="Leave device_id out: this plan is for a new device.")
+    if not gated and body.device_id is None:
         # Section 5.9 leaves "device the user is on" open (decision). Until decided,
         # the client must say which device the plan is for.
         raise HTTPException(status_code=422, detail="Choose a device for this plan.")
@@ -48,11 +53,13 @@ def initialize_payment(
     if plan is None:
         raise HTTPException(status_code=404, detail="Plan not found.")
 
-    device = db.get(UserDevice, body.device_id)
-    if device is None:
-        raise HTTPException(status_code=404, detail="Device not found.")
-    if device.user_id != user.id:
-        raise HTTPException(status_code=403, detail="This device belongs to another account.")
+    device = None
+    if body.device_id is not None:
+        device = db.get(UserDevice, body.device_id)
+        if device is None:
+            raise HTTPException(status_code=404, detail="Device not found.")
+        if device.user_id != user.id:
+            raise HTTPException(status_code=403, detail="This device belongs to another account.")
 
     now = utc_now()
     reference = _new_reference(now)
@@ -60,7 +67,7 @@ def initialize_payment(
         Ledger(
             reference=reference,
             user_id=user.id,
-            device_id=device.id,
+            device_id=device.id if device else None,
             plan_id=plan.id,
             amount_kobo=plan.price_kobo,
             status="pending",

@@ -7,12 +7,13 @@ Rules (backend document, Sections 4 and 11):
   if the user has a free slot.
 """
 
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.models import User, UserDevice
+from app.models import PlanCredit, User, UserDevice
+from app.services.access import is_gated
 
 
 class DeviceLimitReached(Exception):
@@ -27,6 +28,29 @@ def count_devices(db: Session, user: User) -> int:
     return db.scalar(
         select(func.count()).select_from(UserDevice).where(UserDevice.user_id == user.id)
     ) or 0
+
+
+def _slots_used(db: Session, user: User) -> int:
+    """Devices counted against max_devices. A gated account's extra devices, bought with a
+    plan, do not use its slot: they are removed when their plan ends."""
+    if not is_gated(user):
+        return count_devices(db, user)
+    return db.scalar(
+        select(func.count()).select_from(UserDevice).where(
+            UserDevice.user_id == user.id,
+            UserDevice.access_expires_at.is_(None),
+        )
+    ) or 0
+
+
+def _next_unclaimed_credit(db: Session, user: User) -> PlanCredit | None:
+    return db.scalar(
+        select(PlanCredit)
+        .where(PlanCredit.user_id == user.id, PlanCredit.claimed_at.is_(None))
+        .order_by(PlanCredit.created_at, PlanCredit.id)
+        .limit(1)
+        .with_for_update()
+    )
 
 
 def bind_device(
@@ -52,8 +76,26 @@ def bind_device(
         return existing
 
     # max_devices None means no limit.
-    if user.max_devices is not None and count_devices(db, user) >= user.max_devices:
-        raise DeviceLimitReached()
+    if user.max_devices is not None and _slots_used(db, user) >= user.max_devices:
+        # A gated account that bought a plan for another device binds it here, on the
+        # plan it bought, not the gated plan.
+        credit = _next_unclaimed_credit(db, user)
+        if credit is None:
+            raise DeviceLimitReached()
+        device = UserDevice(
+            user_id=user.id,
+            mac_address=mac,
+            device_name=device_name or None,
+            ip_address=ip or None,
+            bound_at=now,
+            last_seen=now,
+            access_expires_at=now + timedelta(hours=credit.duration_hours),
+        )
+        db.add(device)
+        db.flush()
+        credit.claimed_at = now
+        credit.claimed_device_id = device.id
+        return device
 
     device = UserDevice(
         user_id=user.id,

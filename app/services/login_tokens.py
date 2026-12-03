@@ -41,6 +41,13 @@ def group_for(user_type: str) -> str:
     return GROUP_UNRESTRICTED if user_type == "gated" else GROUP_RESTRICTED
 
 
+def group_for_device(user, device) -> str:
+    """A device with its own plan expiry is restricted, even on a gated account."""
+    if device.access_expires_at is not None:
+        return GROUP_RESTRICTED
+    return group_for(user.user_type)
+
+
 def issue_token(
     db: Session,
     radius_db: Session,

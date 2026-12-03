@@ -18,7 +18,7 @@ from app.services.device_cache import cache_device_added
 from app.services.devices import DeviceLimitReached, DeviceOwnedByAnotherUser, bind_device
 from app.services.expiry import expire_user_devices
 from app.services.radius import close_device_sessions, grant_mac_access
-from app.services.login_tokens import find_reusable_token, group_for, issue_token
+from app.services.login_tokens import find_reusable_token, group_for_device, issue_token
 from app.services.radius import device_username
 from app.utils.client_ip import client_ip
 from app.utils.mac import InvalidMacError, normalise_mac
@@ -120,7 +120,7 @@ def login(
     # Step 7: access.
     # Access is checked on this device's own plan, not the account's.
     has_plan = access.has_device_access(user, device, now)
-    expires_at = device.access_expires_at if has_plan and user.access_type == "paid" else None
+    expires_at = device.access_expires_at if has_plan and device.access_expires_at is not None else None
 
     # Step 8: token, only when there is an active plan. This runs last, so a failure
     # here leaves no login_ok record and the user can simply retry.
@@ -140,7 +140,8 @@ def login(
                     r=r,
                     now=now,
                     username=radius_user,
-                    user_type=user.user_type,
+                    # A paid device uses the restricted group, even on a gated account.
+                    user_type="paid" if device.access_expires_at is not None else user.user_type,
                     mac=mac,
                     session_seconds=access.device_seconds_left(user, device, now),
                     ttl_seconds=settings.LOGIN_TOKEN_TTL_SECONDS,
@@ -148,9 +149,9 @@ def login(
                 expires_in = settings.LOGIN_TOKEN_TTL_SECONDS
             # Paid devices also get MAC-based access, so they reconnect without logging in.
             # This covers devices that paid before that was added.
-            if user.access_type == "paid" and device.access_expires_at is not None:
+            if device.access_expires_at is not None:
                 grant_mac_access(
-                    radius_db, mac, device.access_expires_at, group_for(user.user_type), now
+                    radius_db, mac, device.access_expires_at, group_for_device(user, device), now
                 )
         except (SQLAlchemyError, redis.RedisError):
             raise HTTPException(status_code=503, detail=UNAVAILABLE)

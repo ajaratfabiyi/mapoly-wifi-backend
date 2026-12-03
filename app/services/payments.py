@@ -13,9 +13,9 @@ import redis
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Ledger, Plan, UserDevice
-from app.services.access import extend_device_access
-from app.services.login_tokens import group_for
+from app.models import Ledger, Plan, PlanCredit, UserDevice
+from app.services.access import extend_device_access, is_gated
+from app.services.login_tokens import group_for_device
 from app.services.points import award_purchase_points
 from app.services.radius import device_username, grant_mac_access
 
@@ -53,6 +53,22 @@ def apply_successful_charge(
         ledger.status = "failed"
         db.commit()
         return AMOUNT_MISMATCH
+
+    if ledger.device_id is None and ledger.user_id is not None and is_gated(ledger.user):
+        # A gated account's plan is for a device it will bind later (see bind_device).
+        ledger.status = "success"
+        ledger.paid_at = paid_at
+        db.add(
+            PlanCredit(
+                user_id=ledger.user_id,
+                reference=reference,
+                duration_hours=plan.duration_hours,
+                created_at=now,
+            )
+        )
+        award_purchase_points(db, reference, plan, now)
+        db.commit()
+        return APPLIED
 
     device = None
     if ledger.device_id is not None:
@@ -92,7 +108,7 @@ def grant_mac_for_charge(db: Session, radius_db: Session, reference: str, now: d
         radius_db,
         device.mac_address,
         device.access_expires_at,
-        group_for(device.user.user_type),
+        group_for_device(device.user, device),
         now,
     )
 

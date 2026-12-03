@@ -12,7 +12,8 @@ For each expired device that has not yet been handled:
 4. record expiry_handled_for, so this expiry is not processed again
 
 Expiry is per device. Other devices on the same account keep their own plans.
-Free (gated) users never expire. Each device commits on its own, so a failure on one
+A gated account's primary device never expires. Its extra devices, bought with a plan,
+expire and are removed. Each device commits on its own, so a failure on one
 device does not block the others; that device is retried the next time the account is used.
 """
 
@@ -25,6 +26,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.models import User, UserDevice
+from app.services.access import is_gated
 from app.services.audit import log_event
 from app.services.coa_queue import enqueue_disconnect
 from app.services.radius import device_username, remove_device_access
@@ -47,7 +49,11 @@ def expire_device(
         remove_device_access(radius_db, mac)
         r.delete(f"wifi:status:{device_username(user.email, mac)}")
         log_event(db, "expired", user.id, mac, None, now)
-        device.expiry_handled_for = device.access_expires_at
+        if is_gated(user):
+            # A gated account's extra device ends with its plan and frees its slot.
+            db.delete(device)
+        else:
+            device.expiry_handled_for = device.access_expires_at
         db.commit()
         return True
     except (SQLAlchemyError, redis.RedisError):
@@ -65,9 +71,6 @@ def expire_user_devices(
     now: datetime,
 ) -> int:
     """Process every expired, unhandled device on this account. Returns how many were handled."""
-    if user.access_type != "paid":
-        return 0
-
     devices = db.scalars(
         select(UserDevice).where(
             UserDevice.user_id == user.id,
