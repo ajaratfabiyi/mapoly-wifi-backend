@@ -29,6 +29,8 @@ router = APIRouter(prefix="/api", tags=["auth"])
 INVALID_CREDENTIALS = "Invalid email or password."
 TOO_MANY_ATTEMPTS = "Too many attempts. Try again in 10 minutes."
 DEVICE_LIMIT = "You have reached the device limit. Remove a device from your dashboard first."
+# A gated account has no dashboard device list to remove from; it buys a plan instead.
+GATED_DEVICE_LIMIT = "You have reached the device limit. Log in on the website to buy a plan for this device."
 DEVICE_OWNED = "This device is already linked to another account. Contact ICT."
 UNAVAILABLE = "The login service is temporarily unavailable."
 
@@ -110,7 +112,8 @@ def login(
     except DeviceLimitReached:
         log_event(db, "device_limit", user.id, mac, device_ip, now)
         db.commit()
-        raise HTTPException(status_code=409, detail=DEVICE_LIMIT)
+        detail = GATED_DEVICE_LIMIT if access.is_gated(user) else DEVICE_LIMIT
+        raise HTTPException(status_code=409, detail=detail)
 
     # Commit the device binding first. The database is the source of truth, so a
     # binding that succeeded is never lost, even if the token step below fails.

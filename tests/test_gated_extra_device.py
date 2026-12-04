@@ -164,3 +164,21 @@ def test_extra_device_is_removed_when_its_plan_ends():
     assert [d.mac_address for d in remaining] == [MAC1]
     db.close()
     radius_db.close()
+
+
+def test_captive_sign_in_at_the_limit_tells_a_gated_account_to_buy_a_plan():
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    user_id = make_gated()
+    bind(user_id, MAC1)
+
+    resp = TestClient(app).post(
+        "/api/login",
+        json={"email": "gated2@mapoly.edu.ng", "password": "Temp-1234", "mac": MAC2},
+    )
+
+    assert resp.status_code == 409
+    assert "buy a plan" in resp.json()["detail"]
+    assert "device limit" in resp.json()["detail"]
