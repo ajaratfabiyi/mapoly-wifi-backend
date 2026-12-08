@@ -249,11 +249,23 @@ def upgrade_referral_schema(engine: Engine) -> None:
             log.info("added users.referral_rewarded_at")
 
 
+def upgrade_referral_rules_schema(engine: Engine) -> None:
+    """Replace the percentage purchase reward with a fixed points amount. Idempotent."""
+    if not column_exists(engine, "referral_settings", "purchase_percent"):
+        return
+    with engine.begin() as conn:
+        if not column_exists(engine, "referral_settings", "purchase_points"):
+            conn.execute(text("ALTER TABLE referral_settings ADD COLUMN purchase_points INTEGER NOT NULL DEFAULT 0"))
+        conn.execute(text("ALTER TABLE referral_settings DROP COLUMN purchase_percent"))
+    log.info("referral_settings: purchase_percent replaced by purchase_points")
+
+
 def run() -> None:
     create_missing_tables(main_engine)
     upgrade_per_device_plans(main_engine)
     upgrade_points_schema(main_engine)
     upgrade_referral_schema(main_engine)
+    upgrade_referral_rules_schema(main_engine)
     upgrade_account_schema(main_engine)
     allow_unlimited_devices(main_engine)
     seed_plans(main_engine)

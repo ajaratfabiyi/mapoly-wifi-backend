@@ -54,7 +54,7 @@ def get_referral(user: User = Depends(get_current_user), db: Session = Depends(g
         rewarded_count=int(rewarded),
         earnings_points=int(earned),
         points_balance=user.points or 0,
-        reward_percent=current_settings(db).purchase_percent,
+        purchase_points=current_settings(db).purchase_points,
         signup_points=current_settings(db).signup_points,
     )
 

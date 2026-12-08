@@ -16,14 +16,14 @@ router = APIRouter(prefix="/api/admin", tags=["admin"])
 
 class ReferralSettingsOut(BaseModel):
     signup_points: int
-    purchase_percent: int
+    purchase_points: int
 
 
 class ReferralSettingsIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     signup_points: int = Field(ge=0, le=100000)
-    purchase_percent: int = Field(ge=0, le=100)
+    purchase_points: int = Field(ge=0, le=100000)
 
 
 @router.get("/referral-settings", response_model=ReferralSettingsOut)
@@ -33,7 +33,7 @@ def get_referral_settings(
 ) -> ReferralSettingsOut:
     row = current_settings(db)
     db.commit()
-    return ReferralSettingsOut(signup_points=row.signup_points, purchase_percent=row.purchase_percent)
+    return ReferralSettingsOut(signup_points=row.signup_points, purchase_points=row.purchase_points)
 
 
 @router.put("/referral-settings", response_model=ReferralSettingsOut)
@@ -43,13 +43,13 @@ def update_referral_settings(
     db: Session = Depends(get_db),
 ) -> ReferralSettingsOut:
     row = current_settings(db)
-    before = f"signup {row.signup_points} pts, purchase {row.purchase_percent}%"
+    before = f"signup {row.signup_points} pts, purchase {row.purchase_points} pts"
     row.signup_points = body.signup_points
-    row.purchase_percent = body.purchase_percent
+    row.purchase_points = body.purchase_points
     record_admin_action(
         db, admin, "update_referral_settings", None,
-        f"{before} -> signup {body.signup_points} pts, purchase {body.purchase_percent}%",
+        f"{before} -> signup {body.signup_points} pts, purchase {body.purchase_points} pts",
         utc_now(),
     )
     db.commit()
-    return ReferralSettingsOut(signup_points=row.signup_points, purchase_percent=row.purchase_percent)
+    return ReferralSettingsOut(signup_points=row.signup_points, purchase_points=row.purchase_points)

@@ -68,7 +68,7 @@ def apply_successful_charge(
             )
         )
         award_purchase_points(db, reference, plan, now)
-        reward_referrer(db, ledger.user_id, plan, reference, now)
+        reward_referrer(db, ledger.user_id, reference, now)
         db.commit()
         return APPLIED
 
@@ -90,7 +90,7 @@ def apply_successful_charge(
     extend_device_access(device, plan.duration_hours, now)
     # Same transaction as the status change, so points are credited exactly once.
     award_purchase_points(db, reference, plan, now)
-    reward_referrer(db, ledger.user_id, plan, reference, now)
+    reward_referrer(db, ledger.user_id, reference, now)
     db.commit()
     return APPLIED
 

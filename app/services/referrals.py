@@ -9,11 +9,11 @@ from datetime import datetime
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Plan, ReferralSettings, User
+from app.models import ReferralSettings, User
 from app.services.points import record_points
 
 DEFAULT_SIGNUP_POINTS = 0
-DEFAULT_PURCHASE_PERCENT = 10
+DEFAULT_PURCHASE_POINTS = 0
 REFERRAL_EARNING = "referral"
 # No 0, O, 1 or I, so codes read out loud or typed from a screen are not confused.
 CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
@@ -24,7 +24,7 @@ def current_settings(db: Session) -> ReferralSettings:
     """The referral rules. Creates the row with the defaults the first time. Caller commits."""
     row = db.get(ReferralSettings, 1)
     if row is None:
-        row = ReferralSettings(id=1, signup_points=DEFAULT_SIGNUP_POINTS, purchase_percent=DEFAULT_PURCHASE_PERCENT)
+        row = ReferralSettings(id=1, signup_points=DEFAULT_SIGNUP_POINTS, purchase_points=DEFAULT_PURCHASE_POINTS)
         db.add(row)
         db.flush()
     return row
@@ -62,17 +62,16 @@ def reward_signup(db: Session, referrer: User, referee: User, now: datetime) -> 
     return points
 
 
-def reward_referrer(db: Session, referee_id: int, plan: Plan, reference: str, now: datetime) -> int:
-    """Credit the referrer for a cash purchase by a referred account. Every purchase earns,
-    not only the first. Call inside the transaction that marks the charge successful.
-    Returns the points awarded (0 if none are due)."""
+def reward_referrer(db: Session, referee_id: int, reference: str, now: datetime) -> int:
+    """Credit the referrer a fixed number of points for a cash purchase by a referred account.
+    Every purchase earns, not only the first. Call inside the transaction that marks the charge
+    successful. Returns the points awarded (0 if none are due)."""
     referee = db.scalar(select(User).where(User.id == referee_id).with_for_update())
     if referee is None or referee.referred_by_id is None:
         return 0
     if referee.referral_rewarded_at is None:
         referee.referral_rewarded_at = now  # first purchase: counted as a referral that bought
-    percent = current_settings(db).purchase_percent
-    points = (plan.price_kobo // 100) * percent // 100
+    points = current_settings(db).purchase_points
     if points <= 0:
         return 0
     referrer = db.scalar(select(User).where(User.id == referee.referred_by_id).with_for_update())

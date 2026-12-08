@@ -14,6 +14,6 @@ class ReferralSettings(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     # Points the referrer gets when someone signs up with their code.
     signup_points: Mapped[int] = mapped_column(Integer, default=0)
-    # Percent of every cash plan purchase by the referred account, paid to the referrer in points.
-    purchase_percent: Mapped[int] = mapped_column(Integer, default=10)
+    # Fixed points paid to the referrer for every cash plan purchase by the referred account.
+    purchase_points: Mapped[int] = mapped_column(Integer, default=0)
     updated_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now())
