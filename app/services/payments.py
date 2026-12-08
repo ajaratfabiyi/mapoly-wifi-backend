@@ -17,6 +17,7 @@ from app.models import Ledger, Plan, PlanCredit, UserDevice
 from app.services.access import extend_device_access, is_gated
 from app.services.login_tokens import group_for_device
 from app.services.points import award_purchase_points
+from app.services.referrals import reward_referrer
 from app.services.radius import device_username, grant_mac_access
 
 log = logging.getLogger(__name__)
@@ -67,6 +68,7 @@ def apply_successful_charge(
             )
         )
         award_purchase_points(db, reference, plan, now)
+        reward_referrer(db, ledger.user_id, plan, reference, now)
         db.commit()
         return APPLIED
 
@@ -88,6 +90,7 @@ def apply_successful_charge(
     extend_device_access(device, plan.duration_hours, now)
     # Same transaction as the status change, so points are credited exactly once.
     award_purchase_points(db, reference, plan, now)
+    reward_referrer(db, ledger.user_id, plan, reference, now)
     db.commit()
     return APPLIED
 

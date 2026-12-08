@@ -36,6 +36,11 @@ def _record(db: Session, user: User, delta: int, reason: str, reference: str, no
     )
 
 
+def record_points(db: Session, user: User, delta: int, reason: str, reference: str, now: datetime) -> None:
+    """Change a balance and write its entry. Call inside the transaction that makes the change."""
+    _record(db, user, delta, reason, reference, now)
+
+
 def award_purchase_points(db: Session, reference: str, plan: Plan, now: datetime) -> int:
     """Credit the points a cash purchase earns. Call inside the transaction that marks the
     charge successful, so the points are given once. Returns the points awarded."""

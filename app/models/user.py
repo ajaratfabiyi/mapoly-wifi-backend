@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, Enum, Integer, String, func
+from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, Integer, String, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base
@@ -45,6 +45,13 @@ class User(Base):
 
     # Set by an admin. Admins can open the admin routes.
     is_admin: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Referrals. The code is created on first use; referred_by_id is the account that referred this one.
+    referral_code: Mapped[str | None] = mapped_column(String(16), unique=True, nullable=True)
+    referred_by_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    # Set when the referrer has been rewarded for this account's first cash purchase.
+    referral_rewarded_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     # Set when an admin creates the account with a temporary password. Cleared on change.
     must_change_password: Mapped[bool] = mapped_column(Boolean, default=False)
     # Gated accounts only: when their access ends. None means no end date.

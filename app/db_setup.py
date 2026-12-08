@@ -231,10 +231,29 @@ def allow_unlimited_devices(engine: Engine) -> None:
         log.info("users.max_devices now allows NULL (no limit)")
 
 
+def upgrade_referral_schema(engine: Engine) -> None:
+    """Add the referral columns to users. Idempotent."""
+    with engine.begin() as conn:
+        if not column_exists(engine, "users", "referral_code"):
+            conn.execute(text("ALTER TABLE users ADD COLUMN referral_code VARCHAR(16) NULL"))
+            conn.execute(text("CREATE UNIQUE INDEX ix_users_referral_code ON users (referral_code)"))
+            log.info("added users.referral_code")
+        if not column_exists(engine, "users", "referred_by_id"):
+            conn.execute(text(
+                "ALTER TABLE users ADD COLUMN referred_by_id INTEGER NULL REFERENCES users (id) ON DELETE SET NULL"
+            ))
+            conn.execute(text("CREATE INDEX ix_users_referred_by_id ON users (referred_by_id)"))
+            log.info("added users.referred_by_id")
+        if not column_exists(engine, "users", "referral_rewarded_at"):
+            conn.execute(text("ALTER TABLE users ADD COLUMN referral_rewarded_at TIMESTAMP NULL"))
+            log.info("added users.referral_rewarded_at")
+
+
 def run() -> None:
     create_missing_tables(main_engine)
     upgrade_per_device_plans(main_engine)
     upgrade_points_schema(main_engine)
+    upgrade_referral_schema(main_engine)
     upgrade_account_schema(main_engine)
     allow_unlimited_devices(main_engine)
     seed_plans(main_engine)

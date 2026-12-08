@@ -42,16 +42,10 @@ def _user_or_404(db: Session, user_id: int) -> User:
     return user
 
 
-@router.get("/users", response_model=list[UserRow])
-def list_users(
-    q: str | None = Query(default=None, max_length=100),
-    limit: int = Query(default=50, ge=1, le=200),
-    offset: int = Query(default=0, ge=0),
-    _admin: User = Depends(require_admin),
-    db: Session = Depends(get_db),
-) -> list[UserRow]:
-    """Search by email, full name or matric number. Leave q out to list everyone."""
-    stmt = select(User).order_by(User.id.desc()).limit(limit).offset(offset)
+def _filter_users(stmt, q: str | None, user_type: str | None):
+    """Narrow a select on users by search text and by account type."""
+    if user_type:
+        stmt = stmt.where(User.user_type == user_type)
     if q:
         term = f"%{q.strip().lower()}%"
         stmt = stmt.where(or_(
@@ -59,7 +53,33 @@ def list_users(
             func.lower(User.full_name).like(term),
             func.lower(User.matric_no).like(term),
         ))
+    return stmt
+
+
+@router.get("/users", response_model=list[UserRow])
+def list_users(
+    q: str | None = Query(default=None, max_length=100),
+    user_type: str | None = Query(default=None, max_length=20),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    _admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> list[UserRow]:
+    """Search by email, full name or matric number. Leave q out to list everyone."""
+    stmt = _filter_users(select(User), q, user_type).order_by(User.id.desc()).limit(limit).offset(offset)
     return [_row(u) for u in db.scalars(stmt).all()]
+
+
+@router.get("/users/total")
+def count_users(
+    q: str | None = Query(default=None, max_length=100),
+    user_type: str | None = Query(default=None, max_length=20),
+    _admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> dict[str, int]:
+    """How many accounts match the same filters as the list, for paging."""
+    stmt = _filter_users(select(func.count()).select_from(User), q, user_type)
+    return {"total": int(db.scalar(stmt) or 0)}
 
 
 @router.get("/users/{user_id}", response_model=UserRow)

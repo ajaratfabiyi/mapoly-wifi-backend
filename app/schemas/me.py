@@ -34,6 +34,15 @@ class MeResponse(BaseModel):
     devices: list[DeviceOut]
 
 
+class ReferralSummary(BaseModel):
+    code: str
+    referred_count: int  # accounts that signed up with this code
+    rewarded_count: int  # of those, how many have made a cash purchase
+    earnings_points: int  # total points earned from referrals (1 point = ₦1)
+    points_balance: int
+    reward_percent: int
+
+
 class PasswordChange(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

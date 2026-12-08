@@ -13,6 +13,7 @@ class RegisterRequest(BaseModel):
     ip: str | None = Field(default=None, max_length=45)
     deviceName: str | None = Field(default=None, max_length=100)
     matric_no: str | None = Field(default=None, max_length=50)
+    referral_code: str | None = Field(default=None, max_length=32)
 
 
 class PasswordChangeRequest(BaseModel):

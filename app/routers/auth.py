@@ -15,6 +15,7 @@ from app.security.sessions import clear_session_cookie
 from app.services import rate_limit
 from app.services.device_cache import cache_device_added
 from app.services.devices import DeviceLimitReached, DeviceOwnedByAnotherUser, bind_device
+from app.services.referrals import find_referrer
 from app.utils.client_ip import client_ip
 from app.utils.mac import InvalidMacError, normalise_mac
 from app.utils.time import utc_now
@@ -25,6 +26,7 @@ REGISTER_LIMIT = 10  # attempts per IP per 10 minutes (Section 8)
 ALREADY_REGISTERED = "This account is already registered. Sign in instead."
 DEVICE_LIMIT = "You have reached the device limit. Remove a device from your dashboard first."
 DEVICE_OWNED = "This device is already linked to another account. Contact ICT."
+INVALID_REFERRAL = "That referral code is not valid. Check it, or leave the field empty."
 GATED_NOT_LISTED = (
     "This email is not on the gated access list. Please contact the ICT admin to be added."
 )
@@ -53,6 +55,12 @@ def register(
     email = body.email.strip().lower()
     user = db.scalar(select(User).where(User.email == email))
 
+    referrer = None
+    if body.referral_code and body.referral_code.strip():
+        referrer = find_referrer(db, body.referral_code)
+        if referrer is None:
+            raise HTTPException(status_code=422, detail=INVALID_REFERRAL)
+
     if user is None:
         if body.user_type == "gated":
             # Gated access is granted by the admin, never by self-registration.
@@ -70,6 +78,9 @@ def register(
         db.flush()  # needs user.id before the device is bound
     elif user.status != "pre_registered" or user.password_hash:
         raise HTTPException(status_code=409, detail=ALREADY_REGISTERED)
+
+    if referrer is not None and user.id != referrer.id and user.referred_by_id is None:
+        user.referred_by_id = referrer.id
 
     user.password_hash = hash_password(body.password)
     user.status = "active"

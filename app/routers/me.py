@@ -1,15 +1,16 @@
 import redis
 from fastapi import APIRouter, Depends, HTTPException, Response
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.dependencies import get_current_user
-from app.models import User, UserDevice
+from app.models import PointsEntry, User, UserDevice
 from app.radius_database import get_radius_db
 from app.redis_client import get_redis
-from app.schemas.me import MeResponse, PasswordChange, ProfileUpdate
+from app.schemas.me import MeResponse, PasswordChange, ProfileUpdate, ReferralSummary
+from app.services.referrals import REFERRAL_EARNING, REFERRAL_REWARD_PERCENT, ensure_referral_code
 from app.security.passwords import hash_password, verify_password
 from app.services.access import any_device_has_access
 from app.services.account import build_me
@@ -30,6 +31,31 @@ def get_me(
     # Ends any expired plan on the account before showing it. This replaces the expiry cron job.
     expire_user_devices(db, radius_db, r, user, now)
     return build_me(db, user, now)
+
+
+@router.get("/me/referral", response_model=ReferralSummary)
+def get_referral(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> ReferralSummary:
+    code = ensure_referral_code(db, user)
+    db.commit()
+    referred = db.scalar(select(func.count()).select_from(User).where(User.referred_by_id == user.id)) or 0
+    rewarded = db.scalar(
+        select(func.count()).select_from(User).where(
+            User.referred_by_id == user.id, User.referral_rewarded_at.is_not(None)
+        )
+    ) or 0
+    earned = db.scalar(
+        select(func.coalesce(func.sum(PointsEntry.delta), 0)).where(
+            PointsEntry.user_id == user.id, PointsEntry.reason == REFERRAL_EARNING
+        )
+    ) or 0
+    return ReferralSummary(
+        code=code,
+        referred_count=int(referred),
+        rewarded_count=int(rewarded),
+        earnings_points=int(earned),
+        points_balance=user.points or 0,
+        reward_percent=REFERRAL_REWARD_PERCENT,
+    )
 
 
 @router.patch("/me", response_model=MeResponse)
