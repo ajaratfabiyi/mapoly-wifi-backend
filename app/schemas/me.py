@@ -40,7 +40,8 @@ class ReferralSummary(BaseModel):
     rewarded_count: int  # of those, how many have made a cash purchase
     earnings_points: int  # total points earned from referrals (1 point = ₦1)
     points_balance: int
-    reward_percent: int
+    reward_percent: int  # percent of each cash plan purchase by a referred account
+    signup_points: int  # points for each sign-up with the code
 
 
 class PasswordChange(BaseModel):

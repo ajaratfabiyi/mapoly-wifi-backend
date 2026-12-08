@@ -10,6 +10,7 @@ from app.routers.admin_create import router as admin_create_router
 from app.routers.admin_delete import router as admin_delete_router
 from app.routers.history import router as history_router
 from app.routers.admin_finance import router as admin_finance_router
+from app.routers.admin_referrals import router as admin_referrals_router
 from app.routers.admin_network import router as admin_network_router
 from app.routers.admin_users import router as admin_users_router
 from app.routers.announcements import admin_router as announcements_admin_router
@@ -78,6 +79,7 @@ for router in (
     admin_users_router,
     admin_network_router,
     admin_finance_router,
+    admin_referrals_router,
     admin_delete_router,
     admin_create_router,
     history_router,

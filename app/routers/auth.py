@@ -15,7 +15,7 @@ from app.security.sessions import clear_session_cookie
 from app.services import rate_limit
 from app.services.device_cache import cache_device_added
 from app.services.devices import DeviceLimitReached, DeviceOwnedByAnotherUser, bind_device
-from app.services.referrals import find_referrer
+from app.services.referrals import find_referrer, reward_signup
 from app.utils.client_ip import client_ip
 from app.utils.mac import InvalidMacError, normalise_mac
 from app.utils.time import utc_now
@@ -81,6 +81,7 @@ def register(
 
     if referrer is not None and user.id != referrer.id and user.referred_by_id is None:
         user.referred_by_id = referrer.id
+        reward_signup(db, referrer, user, now)
 
     user.password_hash = hash_password(body.password)
     user.status = "active"

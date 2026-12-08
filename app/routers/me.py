@@ -10,7 +10,7 @@ from app.models import PointsEntry, User, UserDevice
 from app.radius_database import get_radius_db
 from app.redis_client import get_redis
 from app.schemas.me import MeResponse, PasswordChange, ProfileUpdate, ReferralSummary
-from app.services.referrals import REFERRAL_EARNING, REFERRAL_REWARD_PERCENT, ensure_referral_code
+from app.services.referrals import REFERRAL_EARNING, current_settings, ensure_referral_code
 from app.security.passwords import hash_password, verify_password
 from app.services.access import any_device_has_access
 from app.services.account import build_me
@@ -54,7 +54,8 @@ def get_referral(user: User = Depends(get_current_user), db: Session = Depends(g
         rewarded_count=int(rewarded),
         earnings_points=int(earned),
         points_balance=user.points or 0,
-        reward_percent=REFERRAL_REWARD_PERCENT,
+        reward_percent=current_settings(db).purchase_percent,
+        signup_points=current_settings(db).signup_points,
     )
 
 

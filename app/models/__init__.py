@@ -11,11 +11,12 @@ from app.models.admin_action import AdminAction
 from app.models.announcement import Announcement
 from app.models.block import BlockedMac
 from app.models.points_entry import PointsEntry
+from app.models.referral_settings import ReferralSettings
 from app.models.session_log import SessionLog
 from app.models.user import User
 
 __all__ = [
     "Base", "User", "UserDevice", "Plan", "Ledger", "PointsEntry", "AdminAction",
     "BlockedMac", "Announcement",
-    "SessionLog", "LoginToken", "CoaQueue", "PlanCredit",
+    "SessionLog", "LoginToken", "CoaQueue", "PlanCredit", "ReferralSettings",
 ]

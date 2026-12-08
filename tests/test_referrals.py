@@ -12,7 +12,7 @@ from app.radius_database import radius_engine
 from app.redis_client import get_redis
 from app.security.passwords import hash_password
 from app.services.payments import APPLIED, apply_successful_charge
-from app.services.referrals import REFERRAL_REWARD_PERCENT, find_referrer
+from app.services.referrals import DEFAULT_PURCHASE_PERCENT, find_referrer
 from app.utils.time import utc_now
 from radius_schema import radius_tables
 
@@ -117,7 +117,7 @@ def test_summary_creates_a_stable_code_for_the_user():
     assert first["code"] == second["code"]
     assert len(first["code"]) == 8
     assert first["referred_count"] == 0 and first["earnings_points"] == 0
-    assert first["reward_percent"] == REFERRAL_REWARD_PERCENT
+    assert first["reward_percent"] == DEFAULT_PURCHASE_PERCENT
 
 
 def test_sign_up_with_a_valid_code_links_the_new_account():
@@ -156,7 +156,7 @@ def test_find_referrer_ignores_spaces_and_case():
 # ---------- rewards ----------
 
 
-def test_referrer_earns_points_on_the_referees_first_cash_purchase_only():
+def test_referrer_earns_on_every_cash_purchase_by_the_referee():
     add_user(REFERRER)
     code = referral_code_of(sign_in(REFERRER, MAC_REFERRER))
     assert register(REFEREE, MAC_REFEREE, referral_code=code).status_code == 201
@@ -168,9 +168,9 @@ def test_referrer_earns_points_on_the_referees_first_cash_purchase_only():
     entry = SessionLocal().scalar(select(PointsEntry).where(PointsEntry.reference == "ref_first", PointsEntry.user_id == user_row(REFERRER).id))
     assert (entry.delta, entry.reason) == (200, "referral")
 
-    # A second purchase earns the referrer nothing more.
+    # Every later purchase earns again: 10% of ₦300 is 30 points.
     pay_for_plan(REFEREE, referee_client, "plan_1day", "ref_second", 30000)
-    assert points_of(REFERRER) == 200
+    assert points_of(REFERRER) == 230
     assert user_row(REFEREE).referral_rewarded_at is not None
 
 
@@ -233,3 +233,91 @@ def test_admin_total_respects_the_search_text():
     add_user("ada@mapoly.edu.ng")
     add_user("bola@mapoly.edu.ng")
     assert client.get("/api/admin/users/total?q=ada").json()["total"] == 1
+
+
+# ---------- admin-set rules ----------
+
+
+def set_rules(client, signup_points, purchase_percent):
+    return client.put("/api/admin/referral-settings",
+                      json={"signup_points": signup_points, "purchase_percent": purchase_percent})
+
+
+def test_defaults_are_no_signup_points_and_ten_percent():
+    client = admin_client()
+    assert client.get("/api/admin/referral-settings").json() == {"signup_points": 0, "purchase_percent": 10}
+
+
+def test_admin_sets_points_for_a_sign_up_and_the_referrer_is_paid_on_registration():
+    admin = admin_client()
+    assert set_rules(admin, 50, 10).status_code == 200
+
+    add_user(REFERRER)
+    code = referral_code_of(sign_in(REFERRER, MAC_REFERRER))
+    assert register(REFEREE, MAC_REFEREE, referral_code=code).status_code == 201
+
+    assert points_of(REFERRER) == 50
+    # Signing up is not a purchase, so nothing is marked as a referral that bought yet.
+    assert user_row(REFEREE).referral_rewarded_at is None
+
+
+def test_sign_up_points_are_paid_once_per_referee():
+    admin = admin_client()
+    set_rules(admin, 50, 10)
+    add_user(REFERRER)
+    code = referral_code_of(sign_in(REFERRER, MAC_REFERRER))
+    assert register(REFEREE, MAC_REFEREE, referral_code=code).status_code == 201
+    pay_for_plan(REFEREE, sign_in(REFEREE, MAC_REFEREE), "plan_1day", "ref_once", 30000)
+    assert points_of(REFERRER) == 50 + 30
+
+
+def test_admin_percent_applies_to_later_purchases():
+    admin = admin_client()
+    add_user(REFERRER)
+    code = referral_code_of(sign_in(REFERRER, MAC_REFERRER))
+    assert register(REFEREE, MAC_REFEREE, referral_code=code).status_code == 201
+    assert set_rules(admin, 0, 20).status_code == 200  # changed after sign-up
+    pay_for_plan(REFEREE, sign_in(REFEREE, MAC_REFEREE), "plan_1day", "ref_pct", 30000)
+    assert points_of(REFERRER) == 60  # 20% of ₦300
+
+
+def test_zero_percent_stops_purchase_rewards():
+    admin = admin_client()
+    set_rules(admin, 0, 0)
+    add_user(REFERRER)
+    code = referral_code_of(sign_in(REFERRER, MAC_REFERRER))
+    assert register(REFEREE, MAC_REFEREE, referral_code=code).status_code == 201
+    pay_for_plan(REFEREE, sign_in(REFEREE, MAC_REFEREE), "plan_1day", "ref_zero", 30000)
+    assert points_of(REFERRER) == 0
+
+
+def test_referee_summary_shows_the_sign_up_points_rule():
+    admin = admin_client()
+    set_rules(admin, 40, 15)
+    add_user(REFERRER)
+    client = sign_in(REFERRER, MAC_REFERRER)
+    summary = client.get("/api/me/referral").json()
+    assert summary["signup_points"] == 40
+    assert summary["reward_percent"] == 15
+
+
+def test_only_admins_can_change_the_rules_and_values_are_checked():
+    add_user(REFERRER)
+    member = sign_in(REFERRER, MAC_REFERRER)
+    assert set_rules(member, 50, 10).status_code == 403
+    assert member.get("/api/admin/referral-settings").status_code == 403
+
+    admin = admin_client()
+    assert set_rules(admin, -1, 10).status_code == 422
+    assert set_rules(admin, 10, 101).status_code == 422
+    assert set_rules(admin, 10, 10).status_code == 200
+
+
+def test_changing_the_rules_is_recorded_in_the_admin_log():
+    admin = admin_client()
+    set_rules(admin, 25, 12)
+    db = SessionLocal()
+    from app.models import AdminAction
+    entry = db.scalar(select(AdminAction).where(AdminAction.action == "update_referral_settings"))
+    db.close()
+    assert "signup 25 pts, purchase 12%" in entry.detail
