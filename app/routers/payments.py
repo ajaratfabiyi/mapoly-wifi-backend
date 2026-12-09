@@ -12,6 +12,7 @@ from app.models import Ledger, Plan, User, UserDevice
 from app.redis_client import get_redis
 from app.schemas.payments import InitializeRequest, InitializeResponse, VerifyResponse
 from app.services.access import is_gated
+from app.services.plan_access import plan_allowed_for
 from app.services.payments import (
     AMOUNT_MISMATCH,
     apply_successful_charge,
@@ -52,6 +53,8 @@ def initialize_payment(
     plan = db.scalar(select(Plan).where(Plan.id == body.plan_id, Plan.is_active.is_(True)))
     if plan is None:
         raise HTTPException(status_code=404, detail="Plan not found.")
+    if not plan_allowed_for(plan, user.user_type):
+        raise HTTPException(status_code=403, detail="This plan is not available for your account type.")
 
     device = None
     if body.device_id is not None:

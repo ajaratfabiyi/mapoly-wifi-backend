@@ -179,7 +179,7 @@ def seed_plans(engine: Engine) -> None:
         for plan_id, title, hours, price, speed, award, cost in PLANS:
             plan = session.get(Plan, plan_id)
             if plan is None:
-                plan = Plan(id=plan_id)
+                plan = Plan(id=plan_id, is_active=True)
                 session.add(plan)
             plan.title = title
             plan.duration_hours = hours
@@ -187,7 +187,7 @@ def seed_plans(engine: Engine) -> None:
             plan.speed_limit_mbps = speed
             plan.points_award = award
             plan.points_cost = cost
-            plan.is_active = True
+            # on-sale status is left alone for existing plans, so switching a plan off sticks
         for plan_id in RETIRED_PLAN_IDS:
             plan = session.get(Plan, plan_id)
             if plan is not None:
@@ -260,9 +260,21 @@ def upgrade_referral_rules_schema(engine: Engine) -> None:
     log.info("referral_settings: purchase_percent replaced by purchase_points")
 
 
+def upgrade_plan_columns(engine: Engine) -> None:
+    """Add device_count and audience to plans. Idempotent."""
+    with engine.begin() as conn:
+        if not column_exists(engine, "plans", "device_count"):
+            conn.execute(text("ALTER TABLE plans ADD COLUMN device_count INTEGER NOT NULL DEFAULT 1"))
+            log.info("added plans.device_count")
+        if not column_exists(engine, "plans", "audience"):
+            conn.execute(text("ALTER TABLE plans ADD COLUMN audience VARCHAR(100) NULL"))
+            log.info("added plans.audience")
+
+
 def run() -> None:
     create_missing_tables(main_engine)
     upgrade_per_device_plans(main_engine)
+    upgrade_plan_columns(main_engine)
     upgrade_points_schema(main_engine)
     upgrade_referral_schema(main_engine)
     upgrade_referral_rules_schema(main_engine)

@@ -15,6 +15,15 @@ def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
     return user
 
 
+def get_optional_user(request: Request, db: Session = Depends(get_db)) -> User | None:
+    """Public pages use this: the signed-in user if there is one, otherwise None."""
+    user_id = read_session_value(request.cookies.get(COOKIE_NAME))
+    user = db.get(User, user_id) if user_id is not None else None
+    if user is None or not user.is_active or user.status == "disabled":
+        return None
+    return user
+
+
 def require_admin(user: User = Depends(get_current_user)) -> User:
     """Admin routes depend on this. Only accounts with is_admin set may use them."""
     if not user.is_admin:

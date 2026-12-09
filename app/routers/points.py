@@ -10,6 +10,7 @@ from app.radius_database import get_radius_db
 from app.redis_client import get_redis
 from app.schemas.points import RedeemRequest, RedeemResponse
 from app.services.payments import cache_charge_status, grant_mac_for_charge
+from app.services.plan_access import plan_allowed_for
 from app.services.points import InsufficientPoints, NotRedeemable, redeem_points_for_plan
 from app.utils.time import utc_now
 
@@ -31,6 +32,8 @@ def redeem_points(
     plan = db.scalar(select(Plan).where(Plan.id == body.plan_id, Plan.is_active.is_(True)))
     if plan is None:
         raise HTTPException(status_code=404, detail="Plan not found.")
+    if not plan_allowed_for(plan, user.user_type):
+        raise HTTPException(status_code=403, detail="This plan is not available for your account type.")
 
     device = db.get(UserDevice, body.device_id)
     if device is None:

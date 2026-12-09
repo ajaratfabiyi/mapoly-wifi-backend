@@ -1,3 +1,4 @@
+from typing import Literal
 from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -114,6 +115,9 @@ class PaymentOut(BaseModel):
     created_at: UtcDatetime = None
 
 
+AudienceType = Literal["student", "lecturer", "guest", "gated"]
+
+
 class PlanAdminOut(BaseModel):
     id: str
     title: str
@@ -122,7 +126,24 @@ class PlanAdminOut(BaseModel):
     speed_limit_mbps: int | None
     points_award: int
     points_cost: int | None
+    device_count: int
+    audience: list[str]  # empty means everyone
     is_active: bool
+
+
+class PlanCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(pattern=r"^[a-z0-9_]{3,30}$")
+    title: str = Field(min_length=2, max_length=100)
+    duration_hours: int = Field(ge=1, le=8760)
+    price_kobo: int = Field(ge=0, le=10_000_000_000)
+    speed_limit_mbps: int | None = Field(default=None, ge=1, le=10_000)
+    points_award: int = Field(default=0, ge=0, le=1_000_000)
+    points_cost: int | None = Field(default=None, ge=0, le=10_000_000)
+    device_count: int = Field(default=1, ge=1, le=10)
+    is_active: bool = True
+    audience: list[AudienceType] = Field(default_factory=list)
 
 
 class PlanPatch(BaseModel):

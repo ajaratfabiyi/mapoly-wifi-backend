@@ -21,3 +21,7 @@ class Plan(Base):
     points_award: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     # Points needed to buy this plan with points (1 point = ₦1). None means points cannot buy it.
     points_cost: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # How many devices one purchase covers (shown to admins and buyers).
+    device_count: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    # Who may buy: a comma-separated list of user types. None means everyone.
+    audience: Mapped[str | None] = mapped_column(String(100), nullable=True)
