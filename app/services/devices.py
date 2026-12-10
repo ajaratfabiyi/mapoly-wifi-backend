@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.models import PlanCredit, User, UserDevice
 from app.services.access import is_gated
+from app.services.plan_slots import claim_for_new_device, has_free_slot
 
 
 class DeviceLimitReached(Exception):
@@ -74,6 +75,21 @@ def bind_device(
         if ip:
             existing.ip_address = ip
         return existing
+
+    if not is_gated(user) and has_free_slot(db, user, now):
+        # A student or staff device takes a free slot from a plan.
+        device = UserDevice(
+            user_id=user.id,
+            mac_address=mac,
+            device_name=device_name or None,
+            ip_address=ip or None,
+            bound_at=now,
+            last_seen=now,
+        )
+        db.add(device)
+        db.flush()
+        claim_for_new_device(db, user, device, now)
+        return device
 
     # max_devices None means no limit.
     if user.max_devices is not None and _slots_used(db, user) >= user.max_devices:

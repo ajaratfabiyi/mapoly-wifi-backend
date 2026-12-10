@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from app.models import Ledger, Plan, PlanCredit, UserDevice
 from app.services.access import extend_device_access, is_gated
 from app.services.login_tokens import group_for_device
+from app.services.plan_slots import devices_for_reference, open_slots
 from app.services.points import award_purchase_points
 from app.services.referrals import reward_referrer
 from app.services.radius import device_username, grant_mac_access
@@ -72,6 +73,17 @@ def apply_successful_charge(
         db.commit()
         return APPLIED
 
+    if ledger.device_id is None and ledger.user_id is not None:
+        # A student or staff plan bought without naming a device: it gives the account
+        # device slots, and the slots go to the devices that need them.
+        ledger.status = "success"
+        ledger.paid_at = paid_at
+        open_slots(db, ledger.user, reference, plan.device_count, plan.duration_hours, now)
+        award_purchase_points(db, reference, plan, now)
+        reward_referrer(db, ledger.user_id, reference, now)
+        db.commit()
+        return APPLIED
+
     device = None
     if ledger.device_id is not None:
         device = db.scalar(
@@ -102,7 +114,20 @@ def grant_mac_for_charge(db: Session, radius_db: Session, reference: str, now: d
     current expiry. Call it after apply_successful_charge returns APPLIED or ALREADY_APPLIED.
     """
     ledger = db.scalar(select(Ledger).where(Ledger.reference == reference))
-    if ledger is None or ledger.device_id is None or ledger.status != "success":
+    if ledger is None or ledger.status != "success":
+        return
+    if ledger.device_id is None:
+        # A plan bought with slots: grant each device the slots were given to.
+        for device in devices_for_reference(db, reference):
+            if device.access_expires_at is None:
+                continue
+            grant_mac_access(
+                radius_db,
+                device.mac_address,
+                device.access_expires_at,
+                group_for_device(device.user, device),
+                now,
+            )
         return
     device = db.get(UserDevice, ledger.device_id)
     if device is None or device.access_expires_at is None:
@@ -127,7 +152,13 @@ def cache_status(r: redis.Redis, username: str, expires_at: datetime, now: datet
 def cache_charge_status(r: redis.Redis, db: Session, reference: str, now: datetime) -> None:
     """Cache the status of the device a successful charge paid for."""
     ledger = db.scalar(select(Ledger).where(Ledger.reference == reference))
-    if ledger is None or ledger.device_id is None:
+    if ledger is None:
+        return
+    if ledger.device_id is None:
+        for device in devices_for_reference(db, reference):
+            if device.access_expires_at is not None:
+                cache_status(r, device_username(ledger.user.email, device.mac_address),
+                             device.access_expires_at, now)
         return
     device = db.get(UserDevice, ledger.device_id)
     if device is None or device.access_expires_at is None:

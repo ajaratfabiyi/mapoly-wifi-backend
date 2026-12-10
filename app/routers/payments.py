@@ -13,6 +13,7 @@ from app.redis_client import get_redis
 from app.schemas.payments import InitializeRequest, InitializeResponse, VerifyResponse
 from app.services.access import is_gated
 from app.services.plan_access import plan_allowed_for
+from app.services.plan_slots import devices_for_reference
 from app.services.payments import (
     AMOUNT_MISMATCH,
     apply_successful_charge,
@@ -45,10 +46,8 @@ def initialize_payment(
     if gated and body.device_id is not None:
         # A gated account's plan is for a new device, bound at that device's first login.
         raise HTTPException(status_code=403, detail="Leave device_id out: this plan is for a new device.")
-    if not gated and body.device_id is None:
-        # Section 5.9 leaves "device the user is on" open (decision). Until decided,
-        # the client must say which device the plan is for.
-        raise HTTPException(status_code=422, detail="Choose a device for this plan.")
+    # A student or staff plan is not tied to a device: it gives the account device slots,
+    # and the slots go to the devices that need them (see plan_slots).
 
     plan = db.scalar(select(Plan).where(Plan.id == body.plan_id, Plan.is_active.is_(True)))
     if plan is None:
@@ -58,11 +57,15 @@ def initialize_payment(
 
     device = None
     if body.device_id is not None:
+        # Checked even though a student or staff plan does not use it, so a device
+        # from another account is never accepted.
         device = db.get(UserDevice, body.device_id)
         if device is None:
             raise HTTPException(status_code=404, detail="Device not found.")
         if device.user_id != user.id:
             raise HTTPException(status_code=403, detail="This device belongs to another account.")
+        if not gated:
+            device = None
 
     now = utc_now()
     reference = _new_reference(now)
@@ -139,7 +142,11 @@ def verify_payment(
     if ledger.status == "success":
         grant_mac_for_charge(db, radius_db, reference, now)
         cache_charge_status(r, db, reference, now)
-        device = db.get(UserDevice, ledger.device_id) if ledger.device_id is not None else None
+        if ledger.device_id is not None:
+            device = db.get(UserDevice, ledger.device_id)
+        else:
+            devices = devices_for_reference(db, reference)
+            device = devices[0] if devices else None
         return VerifyResponse(
             status="success",
             access_expires_at=device.access_expires_at if device else None,
